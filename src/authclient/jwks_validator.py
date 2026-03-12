@@ -45,7 +45,7 @@ class JWKSValidatorConfig:
 
     issuer: str
     jwks: JWKSConfig
-    audience: str = ""
+    audience: list[str] = field(default_factory=list)
 
 
 class JWKSValidator:
@@ -58,6 +58,8 @@ class JWKSValidator:
     def __init__(self, config: JWKSValidatorConfig) -> None:
         if not config.issuer:
             raise ValueError("issuer is required")
+        if not config.audience:
+            raise ValueError("audience is required")
         if not config.jwks.url:
             raise ValueError("jwks.url is required")
 
@@ -101,8 +103,7 @@ class JWKSValidator:
 
         if self._config.issuer:
             decode_kwargs["issuer"] = self._config.issuer
-        if self._config.audience:
-            decode_kwargs["audience"] = self._config.audience
+        decode_kwargs["audience"] = self._config.audience
 
         try:
             payload = jwt.decode(
@@ -141,6 +142,8 @@ class JWKSValidator:
             client_id=client_id,
             scopes=scopes,
             user_id=payload.get("sub", ""),
+            grant_type=payload.get("gty", ""),
+            auth_time=int(payload.get("auth_time", 0)),
         )
 
 

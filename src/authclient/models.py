@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import copy
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 
 
 @dataclass
@@ -29,9 +29,29 @@ class Claims:
     user_id: str = ""
     email: str = ""
     username: str = ""
+    grant_type: str = ""
+    auth_time: int = 0
+
+    # Default maximum age for step-up authentication checks (15 minutes)
+    DEFAULT_REAUTH_MAX_AGE: timedelta = field(
+        default=timedelta(minutes=15), init=False, repr=False, compare=False
+    )
 
     def deep_copy(self) -> Claims:
         return copy.deepcopy(self)
+
+    def authenticated_within(self, max_age: timedelta | None = None) -> bool:
+        """Check if user authenticated within the given duration (step-up auth).
+
+        Returns False if auth_time is absent (e.g. client_credentials tokens).
+        Defaults to 15 minutes if max_age is None or zero.
+        """
+        if self.auth_time == 0:
+            return False
+        if max_age is None or max_age == timedelta(0):
+            max_age = self.DEFAULT_REAUTH_MAX_AGE
+        auth_dt = datetime.fromtimestamp(self.auth_time, tz=timezone.utc)
+        return datetime.now(tz=timezone.utc) - auth_dt <= max_age
 
 
 @dataclass

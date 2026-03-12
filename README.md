@@ -45,7 +45,7 @@ validator = JWKSValidator(JWKSValidatorConfig(
         refresh_interval=300,  # seconds, default: 300
         http_timeout=10,       # seconds, default: 10
     ),
-    audience="my-api",  # optional
+    audience=["my-api"],  # required
 ))
 
 claims = await validator.validate_token(token)
@@ -240,6 +240,25 @@ class Claims:
     user_id: str          # From subject
     email: str            # From introspection
     username: str         # From introspection
+    grant_type: str       # Token grant type (e.g. "client_credentials")
+    auth_time: int        # Unix timestamp of user authentication (0 if absent)
+```
+
+### Step-up Authentication
+
+Use `authenticated_within()` to require recent credential proof for sensitive operations.
+Tokens issued via `client_credentials` have no `auth_time` and will always return `False`.
+
+```python
+from datetime import timedelta
+
+# Default: 15 minutes
+if not claims.authenticated_within():
+    raise HTTPException(403, "recent authentication required")
+
+# Custom window
+if not claims.authenticated_within(timedelta(minutes=5)):
+    raise HTTPException(403, "recent authentication required")
 ```
 
 ## OpenTelemetry
