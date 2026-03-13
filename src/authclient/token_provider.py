@@ -11,10 +11,14 @@ from urllib.parse import quote
 import httpx
 
 from authclient.errors import AuthClientError, TokenProviderClosedError
+from authclient.interfaces import Cache
 
 logger = logging.getLogger(__name__)
 
 _MAX_EXPIRES_IN = 31_536_000  # 1 year in seconds
+
+
+_CACHE_KEY_PREFIX = "token_provider:"
 
 
 @dataclass
@@ -26,6 +30,7 @@ class OAuthTokenProviderConfig:
     token_url: str
     scopes: str = ""
     http_timeout: float = 10.0
+    cache: Cache | None = None
 
 
 class OAuthTokenProvider:
@@ -48,6 +53,8 @@ class OAuthTokenProvider:
             timeout=config.http_timeout,
             follow_redirects=False,
         )
+        self._cache = config.cache
+        self._cache_key = _CACHE_KEY_PREFIX + config.client_id
 
         self._lock = asyncio.Lock()
         self._access_token: str = ""
@@ -63,13 +70,24 @@ class OAuthTokenProvider:
 
         now = time.monotonic()
 
-        # Fast path: token is valid
+        # Fast path: in-memory token is valid
         if self._access_token and now < self._expires_at:
             # Proactive refresh at 80% lifetime
             if now >= self._refresh_at and not self._refreshing:
                 self._refreshing = True
-                asyncio.create_task(self._background_refresh())
+                self._refresh_task = asyncio.create_task(self._background_refresh())
             return self._access_token
+
+        # Try external cache before fetching
+        if self._cache is not None and not self._access_token:
+            result = await self._cache.get(self._cache_key)
+            if result.hit:
+                self._access_token = result.value
+                # We don't know exact expiry from cache, set a short window
+                # and let proactive refresh handle it
+                self._expires_at = now + 60
+                self._refresh_at = now  # trigger refresh immediately
+                return self._access_token
 
         # Slow path: need synchronous fetch
         async with self._lock:
@@ -144,6 +162,10 @@ class OAuthTokenProvider:
         self._access_token = access_token
         self._expires_at = now + expires_in
         self._refresh_at = now + (expires_in * 4 // 5)  # 80% threshold
+
+        # Store in external cache
+        if self._cache is not None:
+            await self._cache.set(self._cache_key, access_token, expires_in)
 
     async def close(self) -> None:
         """Close the token provider and release resources."""

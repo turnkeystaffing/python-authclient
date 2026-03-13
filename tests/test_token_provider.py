@@ -180,6 +180,37 @@ class TestScopeHandling:
         await provider.close()
 
 
+class TestCacheIntegration:
+    async def test_token_stored_in_cache(self, httpx_mock):
+        from authclient.cache_memory import InMemoryCache
+        cache = InMemoryCache()
+        httpx_mock.add_response(json=_token_response())
+        provider = OAuthTokenProvider(_make_config(cache=cache))
+        await provider.token()
+        result = await cache.get("token_provider:svc")
+        assert result.hit is True
+        assert result.value == "tok-123"
+        await provider.close()
+
+    async def test_token_read_from_cache_on_cold_start(self, httpx_mock):
+        from authclient.cache_memory import InMemoryCache
+        cache = InMemoryCache()
+        await cache.set("token_provider:svc", "cached-tok", 300)
+        # No HTTP mock needed — should get token from cache
+        provider = OAuthTokenProvider(_make_config(cache=cache))
+        tok = await provider.token()
+        assert tok == "cached-tok"
+        assert len(httpx_mock.get_requests()) == 0
+        await provider.close()
+
+    async def test_no_cache_no_error(self, httpx_mock):
+        httpx_mock.add_response(json=_token_response())
+        provider = OAuthTokenProvider(_make_config(cache=None))
+        tok = await provider.token()
+        assert tok == "tok-123"
+        await provider.close()
+
+
 class TestClose:
     async def test_clears_state(self, httpx_mock):
         httpx_mock.add_response(json=_token_response())

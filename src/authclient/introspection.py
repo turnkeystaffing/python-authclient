@@ -17,7 +17,7 @@ from authclient.errors import (
     IntrospectionRejectedError,
     TokenInactiveError,
 )
-from authclient.interfaces import IntrospectionCache, TokenValidator
+from authclient.interfaces import Cache, TokenValidator
 from authclient.models import CacheResult, Claims, IntrospectionResponse
 
 logger = logging.getLogger(__name__)
@@ -32,7 +32,7 @@ class IntrospectionClientConfig:
     introspection_url: str
     client_id: str
     client_secret: str
-    cache: IntrospectionCache | None = None
+    cache: Cache | None = None
     cache_ttl: float = 300.0  # seconds
     fallback_validator: TokenValidator | None = None
     http_timeout: float = 10.0
@@ -62,7 +62,7 @@ class IntrospectionClient:
             raise ValueError("client_id and client_secret are required")
 
         self._config = config
-        self._cache: IntrospectionCache = config.cache or _NoopCache()
+        self._cache: Cache = config.cache or _NoopCache()
         self._client = httpx.AsyncClient(
             timeout=config.http_timeout,
             follow_redirects=False,

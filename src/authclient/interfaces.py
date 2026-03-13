@@ -29,11 +29,18 @@ class Introspector(Protocol):
 
 
 @runtime_checkable
-class IntrospectionCache(Protocol):
-    """Cache for introspection responses."""
+class Cache(Protocol):
+    """General-purpose async cache interface.
+
+    Used by both IntrospectionClient and OAuthTokenProvider.
+    """
 
     async def get(self, key: str) -> CacheResult: ...
 
     async def set(self, key: str, value: str, ttl_seconds: float) -> None: ...
 
     async def delete(self, *keys: str) -> int: ...
+
+
+# Backwards-compatible alias
+IntrospectionCache = Cache

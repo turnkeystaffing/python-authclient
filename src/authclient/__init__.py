@@ -17,7 +17,7 @@ from authclient.errors import (
     TokenInactiveError,
     TokenProviderClosedError,
 )
-from authclient.interfaces import TokenValidator, TokenProvider, Introspector, IntrospectionCache
+from authclient.interfaces import TokenValidator, TokenProvider, Introspector, Cache, IntrospectionCache
 from authclient.context import set_claims, get_claims
 from authclient.scope import has_scope, has_any_scope
 from authclient.jwks_validator import JWKSValidator, JWKSValidatorConfig, JWKSConfig
@@ -50,6 +50,7 @@ __all__ = [
     "TokenValidator",
     "TokenProvider",
     "Introspector",
+    "Cache",
     "IntrospectionCache",
     # Context
     "set_claims",
