@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import logging
 import time
 from dataclasses import dataclass
@@ -12,6 +13,7 @@ import httpx
 
 from authclient.errors import AuthClientError, TokenProviderClosedError
 from authclient.interfaces import Cache
+from authclient.scope import validate_scope_names
 
 logger = logging.getLogger(__name__)
 
@@ -48,13 +50,17 @@ class OAuthTokenProvider:
         if not config.token_url:
             raise ValueError("token_url is required")
 
+        validate_scope_names(config.scopes)
+
         self._config = config
         self._client = httpx.AsyncClient(
             timeout=config.http_timeout,
             follow_redirects=False,
         )
         self._cache = config.cache
-        self._cache_key = _CACHE_KEY_PREFIX + config.client_id
+        key_input = f"{config.client_id}:{config.token_url}:{config.scopes}"
+        key_hash = hashlib.sha256(key_input.encode()).hexdigest()[:16]
+        self._cache_key = f"{_CACHE_KEY_PREFIX}{config.client_id}:{key_hash}"
 
         self._lock = asyncio.Lock()
         self._access_token: str = ""

@@ -7,7 +7,7 @@ import time
 import httpx
 import pytest
 
-from authclient.errors import AuthClientError, TokenProviderClosedError
+from authclient.errors import AuthClientError, ScopeValidationError, TokenProviderClosedError
 from authclient.token_provider import OAuthTokenProvider, OAuthTokenProviderConfig
 
 
@@ -156,16 +156,16 @@ class TestFetchErrors:
 
 class TestScopeHandling:
     async def test_scope_in_request(self, httpx_mock):
-        httpx_mock.add_response(json=_token_response(scope="read write"))
-        provider = OAuthTokenProvider(_make_config(scopes="read write"))
+        httpx_mock.add_response(json=_token_response(scope="data:read data:write"))
+        provider = OAuthTokenProvider(_make_config(scopes="data:read data:write"))
         await provider.token()
         req = httpx_mock.get_requests()[0]
         assert b"scope=" in req.content
         await provider.close()
 
     async def test_scope_mismatch_warning(self, httpx_mock, caplog):
-        httpx_mock.add_response(json=_token_response(scope="read"))
-        provider = OAuthTokenProvider(_make_config(scopes="read write"))
+        httpx_mock.add_response(json=_token_response(scope="data:read"))
+        provider = OAuthTokenProvider(_make_config(scopes="data:read data:write"))
         with caplog.at_level(logging.WARNING):
             await provider.token()
         assert "scope mismatch" in caplog.text
@@ -179,6 +179,22 @@ class TestScopeHandling:
         assert b"scope=" not in req.content
         await provider.close()
 
+    def test_invalid_scope_rejected_at_init(self):
+        with pytest.raises(ScopeValidationError, match="must match pattern"):
+            OAuthTokenProvider(_make_config(scopes="invalid"))
+
+    def test_uppercase_scope_rejected_at_init(self):
+        with pytest.raises(ScopeValidationError, match="lowercase"):
+            OAuthTokenProvider(_make_config(scopes="Expenses:Approve"))
+
+    def test_valid_oidc_scope_accepted(self):
+        provider = OAuthTokenProvider(_make_config(scopes="openid profile"))
+        assert provider._config.scopes == "openid profile"
+
+    def test_mixed_valid_scopes_accepted(self):
+        provider = OAuthTokenProvider(_make_config(scopes="openid expenses:approve"))
+        assert provider._config.scopes == "openid expenses:approve"
+
 
 class TestCacheIntegration:
     async def test_token_stored_in_cache(self, httpx_mock):
@@ -187,7 +203,7 @@ class TestCacheIntegration:
         httpx_mock.add_response(json=_token_response())
         provider = OAuthTokenProvider(_make_config(cache=cache))
         await provider.token()
-        result = await cache.get("token_provider:svc")
+        result = await cache.get(provider._cache_key)
         assert result.hit is True
         assert result.value == "tok-123"
         await provider.close()
@@ -195,13 +211,25 @@ class TestCacheIntegration:
     async def test_token_read_from_cache_on_cold_start(self, httpx_mock):
         from authclient.cache_memory import InMemoryCache
         cache = InMemoryCache()
-        await cache.set("token_provider:svc", "cached-tok", 300)
-        # No HTTP mock needed — should get token from cache
         provider = OAuthTokenProvider(_make_config(cache=cache))
+        await cache.set(provider._cache_key, "cached-tok", 300)
+        # No HTTP mock needed — should get token from cache
         tok = await provider.token()
         assert tok == "cached-tok"
         assert len(httpx_mock.get_requests()) == 0
         await provider.close()
+
+    async def test_different_configs_produce_different_cache_keys(self):
+        """Tokens from different clients/scopes must not collide."""
+        p1 = OAuthTokenProvider(_make_config(scopes="data:read"))
+        p2 = OAuthTokenProvider(_make_config(scopes="data:write"))
+        p3 = OAuthTokenProvider(_make_config(token_url="https://other.example.com/token"))
+        p4 = OAuthTokenProvider(_make_config(client_id="other-svc"))
+        assert len({p1._cache_key, p2._cache_key, p3._cache_key, p4._cache_key}) == 4
+        await p1.close()
+        await p2.close()
+        await p3.close()
+        await p4.close()
 
     async def test_no_cache_no_error(self, httpx_mock):
         httpx_mock.add_response(json=_token_response())

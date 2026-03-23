@@ -16,10 +16,11 @@ from authclient.errors import (
     IntrospectionParseError,
     TokenInactiveError,
     TokenProviderClosedError,
+    ScopeValidationError,
 )
 from authclient.interfaces import TokenValidator, TokenProvider, Introspector, Cache, IntrospectionCache
 from authclient.context import set_claims, get_claims
-from authclient.scope import has_scope, has_any_scope
+from authclient.scope import has_scope, has_any_scope, validate_scope_name, validate_scope_names
 from authclient.jwks_validator import JWKSValidator, JWKSValidatorConfig, JWKSConfig
 from authclient.introspection import IntrospectionClient, IntrospectionClientConfig
 from authclient.token_provider import OAuthTokenProvider, OAuthTokenProviderConfig
@@ -46,6 +47,7 @@ __all__ = [
     "IntrospectionParseError",
     "TokenInactiveError",
     "TokenProviderClosedError",
+    "ScopeValidationError",
     # Interfaces
     "TokenValidator",
     "TokenProvider",
@@ -58,6 +60,8 @@ __all__ = [
     # Scope
     "has_scope",
     "has_any_scope",
+    "validate_scope_name",
+    "validate_scope_names",
     # Validators
     "JWKSValidator",
     "JWKSValidatorConfig",

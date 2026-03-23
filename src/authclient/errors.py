@@ -66,6 +66,13 @@ class TokenInactiveError(TokenInvalidError):
     """Introspection reports token as inactive."""
 
 
+# --- Scope validation errors ---
+
+
+class ScopeValidationError(AuthClientError):
+    """Scope name fails validation rules."""
+
+
 # --- Token provider errors ---
 
 
